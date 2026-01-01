@@ -8,6 +8,7 @@
 import { StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
+import { useMoodColors } from '@/contexts/theme-context';
 import { MoodColors } from '@/constants/theme';
 
 type HeatmapLegendProps = {
@@ -15,6 +16,7 @@ type HeatmapLegendProps = {
 };
 
 export function HeatmapLegend({ isDark }: HeatmapLegendProps) {
+  const moodColors = useMoodColors();
   const emptyColor = isDark ? MoodColors.emptyDark : MoodColors.empty;
 
   return (
@@ -22,9 +24,9 @@ export function HeatmapLegend({ isDark }: HeatmapLegendProps) {
       <ThemedText style={styles.label}>Less</ThemedText>
       <View style={styles.colors}>
         <View style={[styles.box, { backgroundColor: emptyColor }]} />
-        <View style={[styles.box, { backgroundColor: MoodColors.low }]} />
-        <View style={[styles.box, { backgroundColor: MoodColors.neutral }]} />
-        <View style={[styles.box, { backgroundColor: MoodColors.high }]} />
+        <View style={[styles.box, { backgroundColor: moodColors.low }]} />
+        <View style={[styles.box, { backgroundColor: moodColors.neutral }]} />
+        <View style={[styles.box, { backgroundColor: moodColors.high }]} />
       </View>
       <ThemedText style={styles.label}>More</ThemedText>
     </View>

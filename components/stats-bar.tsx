@@ -12,6 +12,7 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import { ThemedText } from '@/components/themed-text';
+import { useMoodColors } from '@/contexts/theme-context';
 import { MoodColors } from '@/constants/theme';
 
 type StatsBarProps = {
@@ -22,6 +23,7 @@ type StatsBarProps = {
 };
 
 export function StatsBar({ low, neutral, high, isDark }: StatsBarProps) {
+  const moodColors = useMoodColors();
   const total = low + neutral + high;
   
   // Calculate percentages (avoid division by zero)
@@ -62,7 +64,7 @@ export function StatsBar({ low, neutral, high, isDark }: StatsBarProps) {
             style={[
               styles.segment,
               styles.segmentLeft,
-              { backgroundColor: MoodColors.low },
+              { backgroundColor: moodColors.low },
               lowStyle,
             ]}
           />
@@ -71,7 +73,7 @@ export function StatsBar({ low, neutral, high, isDark }: StatsBarProps) {
           <Animated.View
             style={[
               styles.segment,
-              { backgroundColor: MoodColors.neutral },
+              { backgroundColor: moodColors.neutral },
               neutralStyle,
             ]}
           />
@@ -81,7 +83,7 @@ export function StatsBar({ low, neutral, high, isDark }: StatsBarProps) {
             style={[
               styles.segment,
               styles.segmentRight,
-              { backgroundColor: MoodColors.high },
+              { backgroundColor: moodColors.high },
               highStyle,
             ]}
           />
@@ -91,21 +93,21 @@ export function StatsBar({ low, neutral, high, isDark }: StatsBarProps) {
       {/* Legend with counts */}
       <View style={styles.legend}>
         <View style={styles.legendItem}>
-          <View style={[styles.legendDot, { backgroundColor: MoodColors.low }]} />
+          <View style={[styles.legendDot, { backgroundColor: moodColors.low }]} />
           <ThemedText style={styles.legendLabel}>Low</ThemedText>
           <ThemedText style={styles.legendValue}>{low}</ThemedText>
           <ThemedText style={styles.legendPct}>({Math.round(lowPct)}%)</ThemedText>
         </View>
         
         <View style={styles.legendItem}>
-          <View style={[styles.legendDot, { backgroundColor: MoodColors.neutral }]} />
+          <View style={[styles.legendDot, { backgroundColor: moodColors.neutral }]} />
           <ThemedText style={styles.legendLabel}>Neutral</ThemedText>
           <ThemedText style={styles.legendValue}>{neutral}</ThemedText>
           <ThemedText style={styles.legendPct}>({Math.round(neutralPct)}%)</ThemedText>
         </View>
         
         <View style={styles.legendItem}>
-          <View style={[styles.legendDot, { backgroundColor: MoodColors.high }]} />
+          <View style={[styles.legendDot, { backgroundColor: moodColors.high }]} />
           <ThemedText style={styles.legendLabel}>High</ThemedText>
           <ThemedText style={styles.legendValue}>{high}</ThemedText>
           <ThemedText style={styles.legendPct}>({Math.round(highPct)}%)</ThemedText>

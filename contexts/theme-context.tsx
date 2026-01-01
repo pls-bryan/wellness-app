@@ -13,6 +13,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { useColorScheme as useSystemColorScheme } from 'react-native';
 
+import { getMoodColor, getMoodColors, type ColorPalette, type MoodColorSet } from '@/constants/theme';
+
 export type ThemePreference = 'light' | 'dark' | 'auto';
 export type ColorScheme = 'light' | 'dark';
 
@@ -25,30 +27,43 @@ interface ThemeContextValue {
   colorScheme: ColorScheme;
   /** Whether we're still loading the preference from storage */
   isLoading: boolean;
+  /** User's color palette preference */
+  colorPalette: ColorPalette;
+  /** Set the color palette preference */
+  setColorPalette: (palette: ColorPalette) => void;
 }
 
 const STORAGE_KEY = 'wellness_theme_preference';
+const PALETTE_STORAGE_KEY = 'wellness_color_palette';
 
 const ThemeContext = createContext<ThemeContextValue | undefined>(undefined);
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const systemColorScheme = useSystemColorScheme();
   const [preference, setPreferenceState] = useState<ThemePreference>('auto');
+  const [colorPalette, setColorPaletteState] = useState<ColorPalette>('default');
   const [isLoading, setIsLoading] = useState(true);
 
-  // Load preference from storage on mount
+  // Load preferences from storage on mount
   useEffect(() => {
-    loadPreference();
+    loadPreferences();
   }, []);
 
-  async function loadPreference() {
+  async function loadPreferences() {
     try {
-      const stored = await AsyncStorage.getItem(STORAGE_KEY);
-      if (stored && ['light', 'dark', 'auto'].includes(stored)) {
-        setPreferenceState(stored as ThemePreference);
+      // Load theme preference
+      const storedTheme = await AsyncStorage.getItem(STORAGE_KEY);
+      if (storedTheme && ['light', 'dark', 'auto'].includes(storedTheme)) {
+        setPreferenceState(storedTheme as ThemePreference);
+      }
+      
+      // Load palette preference
+      const storedPalette = await AsyncStorage.getItem(PALETTE_STORAGE_KEY);
+      if (storedPalette && ['default', 'pastel', 'earth', 'jewels'].includes(storedPalette)) {
+        setColorPaletteState(storedPalette as ColorPalette);
       }
     } catch (error) {
-      console.error('Failed to load theme preference:', error);
+      console.error('Failed to load theme preferences:', error);
     } finally {
       setIsLoading(false);
     }
@@ -63,6 +78,15 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     }
   }
 
+  async function setColorPalette(palette: ColorPalette) {
+    setColorPaletteState(palette);
+    try {
+      await AsyncStorage.setItem(PALETTE_STORAGE_KEY, palette);
+    } catch (error) {
+      console.error('Failed to save color palette preference:', error);
+    }
+  }
+
   // Resolve the effective color scheme
   const colorScheme: ColorScheme =
     preference === 'auto'
@@ -70,7 +94,14 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       : preference;
 
   return (
-    <ThemeContext.Provider value={{ preference, setPreference, colorScheme, isLoading }}>
+    <ThemeContext.Provider value={{ 
+      preference, 
+      setPreference, 
+      colorScheme, 
+      isLoading,
+      colorPalette,
+      setColorPalette,
+    }}>
       {children}
     </ThemeContext.Provider>
   );
@@ -95,5 +126,26 @@ export function useTheme(): ThemeContextValue {
 export function useAppColorScheme(): ColorScheme {
   const { colorScheme } = useTheme();
   return colorScheme;
+}
+
+/**
+ * Hook that returns the current mood color palette.
+ */
+export function useMoodColors(): MoodColorSet {
+  const { colorPalette } = useTheme();
+  return getMoodColors(colorPalette);
+}
+
+/**
+ * Hook that returns a function to get mood colors for a specific level.
+ * Uses the current palette preference from context.
+ */
+export function useMoodColor() {
+  const { colorPalette, colorScheme } = useTheme();
+  const isDark = colorScheme === 'dark';
+  
+  return (level: -1 | 0 | 1 | undefined): string => {
+    return getMoodColor(level, isDark, colorPalette);
+  };
 }
 

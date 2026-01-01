@@ -25,6 +25,7 @@ import { ThemedText } from '@/components/themed-text';
 import { MoodColors } from '@/constants/theme';
 
 // 3x3 grid pattern for slide 2: green, yellow, red / yellow, yellow, green / green, green, green
+// Note: Using default MoodColors for onboarding since it shows before user selects palette
 const HEATMAP_GRID = [
   [MoodColors.high, MoodColors.neutral, MoodColors.low],
   [MoodColors.neutral, MoodColors.neutral, MoodColors.high],

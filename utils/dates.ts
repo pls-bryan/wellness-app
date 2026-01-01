@@ -102,3 +102,33 @@ export function getCurrentMonth(): number {
   return new Date().getMonth();
 }
 
+/**
+ * Get the day of year (1-365/366) for a given date.
+ * @param date Optional date, defaults to today
+ */
+export function getDayOfYear(date?: Date): number {
+  const d = date || new Date();
+  const start = new Date(d.getFullYear(), 0, 0);
+  const diff = d.getTime() - start.getTime();
+  return Math.floor(diff / (1000 * 60 * 60 * 24));
+}
+
+/**
+ * Get the total number of days in a year (365 or 366).
+ */
+export function getDaysInYear(year?: number): number {
+  const y = year || getCurrentYear();
+  return new Date(y, 1, 29).getDate() === 29 ? 366 : 365;
+}
+
+/**
+ * Calculate percentage through the year (0-100).
+ */
+export function getYearProgressPercentage(date?: Date): number {
+  const d = date || new Date();
+  const year = d.getFullYear();
+  const dayOfYear = getDayOfYear(d);
+  const totalDays = getDaysInYear(year);
+  return Math.round((dayOfYear / totalDays) * 100);
+}
+

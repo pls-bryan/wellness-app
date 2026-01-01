@@ -163,6 +163,12 @@ Storage rules:
 - High: `#81c784` (green)
 - Empty: `#d0d0d0` / `#3a3a3a` (light/dark)
 
+### Tracker Day States (applies to all trackers: week tracker, year grid, heatmap)
+- **Tracked day**: Mood color (red/yellow/green)
+- **Past untracked day**: White/black (missed day - `#ffffff` dark / `#1a1a1a` light)
+- **Future day**: Gray (hasn't happened yet - uses empty color)
+- **Today**: Same rules as past days, plus optional highlight ring
+
 ### Theme
 - Default: `auto` (follows system)
 - Persisted to AsyncStorage

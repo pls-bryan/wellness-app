@@ -9,7 +9,7 @@ import * as Haptics from 'expo-haptics';
 import { memo } from 'react';
 import { Pressable, StyleSheet } from 'react-native';
 
-import { getMoodColor } from '@/constants/theme';
+import { useMoodColor } from '@/contexts/theme-context';
 import type { MoodLevel } from '@/types/check-in';
 import { isToday } from '@/utils/dates';
 
@@ -28,7 +28,8 @@ function HeatmapDayComponent({
   onPress,
   size = 14,
 }: HeatmapDayProps) {
-  const color = getMoodColor(level, isDark);
+  const getMoodColor = useMoodColor();
+  const color = getMoodColor(level);
   const today = isToday(dateKey);
 
   const handlePress = () => {
@@ -53,16 +54,9 @@ function HeatmapDayComponent({
   );
 }
 
-// Memoize to prevent unnecessary re-renders
-// Only re-render if the actual data changes
-export const HeatmapDay = memo(HeatmapDayComponent, (prev, next) => {
-  return (
-    prev.dateKey === next.dateKey &&
-    prev.level === next.level &&
-    prev.isDark === next.isDark &&
-    prev.size === next.size
-  );
-});
+// Note: We can't easily memoize by palette since it comes from context
+// The palette changes should be rare, so re-rendering is acceptable
+export const HeatmapDay = memo(HeatmapDayComponent);
 
 const styles = StyleSheet.create({
   cell: {

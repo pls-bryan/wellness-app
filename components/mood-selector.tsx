@@ -16,7 +16,7 @@ import Animated, {
   withSpring,
 } from 'react-native-reanimated';
 
-import { MoodColors } from '@/constants/theme';
+import { useMoodColors } from '@/contexts/theme-context';
 import type { MoodLevel } from '@/types/check-in';
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
@@ -31,13 +31,14 @@ type MoodButtonProps = {
 
 function MoodButton({ level, onPress, size, isDark }: MoodButtonProps) {
   const scale = useSharedValue(1);
+  const moodColors = useMoodColors();
 
   const color =
     level === -1
-      ? MoodColors.low
+      ? moodColors.low
       : level === 0
-        ? MoodColors.neutral
-        : MoodColors.high;
+        ? moodColors.neutral
+        : moodColors.high;
 
   const animatedStyle = useAnimatedStyle(() => ({
     transform: [{ scale: scale.value }],

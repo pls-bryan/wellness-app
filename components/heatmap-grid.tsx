@@ -13,7 +13,7 @@
  */
 
 import { useEffect, useMemo, useRef } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { Animated, ScrollView, StyleSheet, View } from 'react-native';
 
 import { HeatmapDay } from '@/components/heatmap-day';
 import { ThemedText } from '@/components/themed-text';
@@ -27,6 +27,7 @@ type HeatmapGridProps = {
   checkIns: CheckInStore;
   isDark: boolean;
   onDayPress: (dateKey: string) => void;
+  onReady?: () => void;
   cellSize?: number;
 };
 
@@ -120,121 +121,166 @@ export function HeatmapGrid({
   checkIns,
   isDark,
   onDayPress,
+  onReady,
   cellSize = 40,
 }: HeatmapGridProps) {
   const scrollRef = useRef<ScrollView>(null);
   const monthGroups = useMemo(() => buildYearGrid(year), [year]);
+  const fadeAnim = useRef(new Animated.Value(0)).current;
   
   const cellSpacing = 4;
   const totalCellSize = cellSize + cellSpacing;
   const gridWidth = 7 * totalCellSize;
+  // Calculate label column width
+const labelColumnWidth = 70; // Width for left column with vertical month labels
+const labelGridGap = 16; // Gap between label column and grid column
   
   // Calculate heights for scroll positioning
-  const monthLabelHeight = 24; // fontSize 16 + some padding
   const monthGap = 16; // gap between month groups
   const weekRowHeight = totalCellSize;
-  const monthGroupGap = 8; // gap between label and weeks
   
   // Auto-scroll to current month when viewing current year
   useEffect(() => {
-    if (year !== getCurrentYear()) return;
-    
     const currentMonth = getCurrentMonth();
     
-    // Calculate Y offset to scroll to
+    // Calculate Y offset to scroll to (only for current year)
     let yOffset = 0;
-    for (const group of monthGroups) {
-      if (group.month === currentMonth) {
-        // Found current month - scroll to show it with some padding above
-        // Subtract some space so it's not at the very top
-        yOffset = Math.max(0, yOffset - 50);
-        break;
+    if (year === getCurrentYear()) {
+      for (const group of monthGroups) {
+        if (group.month === currentMonth) {
+          yOffset = Math.max(0, yOffset - 50);
+          break;
+        }
+        yOffset += group.weeks.length * weekRowHeight;
+        yOffset += monthGap;
       }
-      // Add this month group's height
-      yOffset += monthLabelHeight + monthGroupGap;
-      yOffset += group.weeks.length * weekRowHeight;
-      yOffset += monthGap;
     }
     
-    // Scroll after a brief delay to ensure layout is complete
+    // Scroll immediately (not animated), then fade in
     setTimeout(() => {
       scrollRef.current?.scrollTo({ y: yOffset, animated: false });
-    }, 100);
+      
+      // After scroll is positioned, fade in and signal ready
+      setTimeout(() => {
+        Animated.timing(fadeAnim, {
+          toValue: 1,
+          duration: 200,
+          useNativeDriver: true,
+        }).start(() => {
+          onReady?.();
+        });
+      }, 50);
+    }, 50);
   }, [year, monthGroups]);
   
   return (
-    <ScrollView
-      ref={scrollRef}
-      showsVerticalScrollIndicator={false}
-      contentContainerStyle={styles.scrollContent}>
-      <View style={[styles.container, { width: gridWidth }]}>
-        {monthGroups.map((group) => (
-          <View key={group.month} style={styles.monthGroup}>
-            {/* Month label */}
-            <ThemedText style={styles.monthLabel}>
-              {MONTH_LABELS[group.month]}
-            </ThemedText>
-            
-            {/* Weeks in this month */}
-            <View style={styles.weeksContainer}>
-              {group.weeks.map((week) => (
-                <View key={week.weekIndex} style={styles.weekRow}>
-                  {week.days.map((dateKey, dayIdx) => (
-                    <View
-                      key={dayIdx}
-                      style={{
-                        width: totalCellSize,
-                        height: totalCellSize,
-                        padding: cellSpacing / 2,
-                      }}>
-                      {dateKey ? (
-                        <HeatmapDay
-                          dateKey={dateKey}
-                          level={checkIns[dateKey]?.level}
-                          isDark={isDark}
-                          onPress={onDayPress}
-                          size={cellSize}
-                        />
-                      ) : (
-                        <View
-                          style={{
-                            width: cellSize,
-                            height: cellSize,
-                            borderRadius: cellSize * 0.2,
-                          }}
-                        />
-                      )}
-                    </View>
-                  ))}
+    <Animated.View style={{ flex: 1, opacity: fadeAnim }}>
+      <ScrollView
+        ref={scrollRef}
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.scrollContent}>
+        {/* Two-column layout: labels on left, grids on right */}
+        <View style={styles.mainContainer}>
+          {/* Left column: Month labels */}
+          <View style={[styles.labelColumn, { width: labelColumnWidth }]}>
+            {monthGroups.map((group) => {
+              const monthHeight = group.weeks.length * totalCellSize;
+              return (
+                <View
+                  key={group.month}
+                  style={[styles.labelCell, { height: monthHeight, marginBottom: monthGap }]}>
+                  <View style={styles.monthLabelWrapper}>
+                    <ThemedText
+                      lightColor="#d0d0d0"
+                      darkColor="#3a3a3a"
+                      style={[styles.monthLabel, { width: 70 }]}
+                      numberOfLines={1}>
+                      {MONTH_LABELS[group.month].toUpperCase()}
+                    </ThemedText>
+                  </View>
                 </View>
-              ))}
-            </View>
+              );
+            })}
           </View>
-        ))}
-      </View>
-    </ScrollView>
+          
+          {/* Right column: Week grids */}
+          <View style={[styles.gridColumn, { width: gridWidth, marginLeft: labelGridGap }]}>
+            {monthGroups.map((group) => (
+              <View key={group.month} style={[styles.monthGrid, { marginBottom: monthGap }]}>
+                {group.weeks.map((week) => (
+                  <View key={week.weekIndex} style={styles.weekRow}>
+                    {week.days.map((dateKey, dayIdx) => (
+                      <View
+                        key={dayIdx}
+                        style={{
+                          width: totalCellSize,
+                          height: totalCellSize,
+                          padding: cellSpacing / 2,
+                        }}>
+                        {dateKey ? (
+                          <HeatmapDay
+                            dateKey={dateKey}
+                            level={checkIns[dateKey]?.level}
+                            isDark={isDark}
+                            onPress={onDayPress}
+                            size={cellSize}
+                          />
+                        ) : (
+                          <View
+                            style={{
+                              width: cellSize,
+                              height: cellSize,
+                              borderRadius: cellSize * 0.2,
+                            }}
+                          />
+                        )}
+                      </View>
+                    ))}
+                  </View>
+                ))}
+              </View>
+            ))}
+          </View>
+        </View>
+      </ScrollView>
+    </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
   scrollContent: {
-    alignItems: 'center',
     paddingVertical: 8,
+    paddingHorizontal: 16,
   },
-  container: {
-    gap: 16,
+  mainContainer: {
+    flexDirection: 'row',
   },
-  monthGroup: {
-    gap: 8,
+  labelColumn: {
+    
+    
+    // Left column for month labels
+  },
+  labelCell: {
+    justifyContent: 'center',
+    alignItems: 'center',
+    overflow: 'visible',
+  },
+  monthLabelWrapper: {
+    transform: [{ rotate: '-90deg' }],
   },
   monthLabel: {
-    fontSize: 16,
-    fontWeight: '600',
-    opacity: 0.7,
-    paddingLeft: 4,
+    fontSize: 24,
+    fontWeight: '900',
+    fontFamily: 'Inter_28pt-Black',
+    letterSpacing: 2,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
   },
-  weeksContainer: {
-    gap: 0,
+  gridColumn: {
+    // Right column for grids
+  },
+  monthGrid: {
+    // Individual month's weeks
   },
   weekRow: {
     flexDirection: 'row',

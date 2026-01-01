@@ -8,7 +8,7 @@ import 'react-native-reanimated';
 import { Onboarding } from '@/components/onboarding';
 import { ThemeProvider, useAppColorScheme } from '@/contexts/theme-context';
 import { hasCompletedOnboarding, setOnboardingComplete } from '@/storage/onboarding';
-import { requestNotificationPermissions } from '@/utils/notifications';
+import { initializeNotificationSchedules, requestNotificationPermissions } from '@/utils/notifications';
 
 export const unstable_settings = {
   anchor: '(tabs)',
@@ -39,12 +39,22 @@ function RootLayoutInner() {
     // Mark onboarding as complete
     await setOnboardingComplete();
     
-    // Request notification permissions
-    await requestNotificationPermissions();
+    // Request notification permissions and initialize schedules
+    const hasPermission = await requestNotificationPermissions();
+    if (hasPermission) {
+      await initializeNotificationSchedules();
+    }
     
     // Hide onboarding and show main app
     setShowOnboarding(false);
   };
+
+  // Initialize notification schedules if onboarding already completed
+  useEffect(() => {
+    if (!showOnboarding) {
+      initializeNotificationSchedules();
+    }
+  }, [showOnboarding]);
 
   // Show nothing while loading
   if (isLoading) {

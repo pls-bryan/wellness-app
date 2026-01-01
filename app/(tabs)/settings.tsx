@@ -6,16 +6,18 @@
  */
 
 import * as Haptics from 'expo-haptics';
-import { useState } from 'react';
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
 import { Alert, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { PalettePickerInline } from '@/components/palette-picker-inline';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { Colors } from '@/constants/theme';
+import { type ColorPalette, Colors } from '@/constants/theme';
 import { ThemePreference, useTheme } from '@/contexts/theme-context';
 import { deleteAllCheckIns } from '@/storage/check-ins';
-import { resetOnboarding } from '@/storage/onboarding';
+import { areNotificationsEnabled, disableNotifications, enableNotifications } from '@/utils/notifications';
 
 type ThemeOption = {
   value: ThemePreference;
@@ -36,14 +38,56 @@ const THEME_HINTS: Record<ThemePreference, string> = {
 
 export default function SettingsScreen() {
   const insets = useSafeAreaInsets();
-  const { preference, setPreference, colorScheme } = useTheme();
+  const { preference, setPreference, colorScheme, colorPalette, setColorPalette } = useTheme();
   const isDark = colorScheme === 'dark';
   const themeColors = Colors[isDark ? 'dark' : 'light'];
 
   const [isClearing, setIsClearing] = useState(false);
+  const [notificationsEnabled, setNotificationsEnabled] = useState(false);
+
+  // Check notification status when screen focuses
+  useFocusEffect(
+    useCallback(() => {
+      checkNotificationStatus();
+    }, [])
+  );
+
+  const checkNotificationStatus = async () => {
+    const enabled = await areNotificationsEnabled();
+    setNotificationsEnabled(enabled);
+  };
+
+  const handleNotificationToggle = async (enable: boolean) => {
+    // Don't do anything if already in the desired state
+    if (enable === notificationsEnabled) return;
+    
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    
+    if (enable) {
+      // Enable notifications
+      const granted = await enableNotifications();
+      if (granted) {
+        setNotificationsEnabled(true);
+      } else {
+        Alert.alert(
+          'Permission Required',
+          'Please enable notifications in your device settings to receive reminders.',
+        );
+      }
+    } else {
+      // Disable notifications
+      await disableNotifications();
+      setNotificationsEnabled(false);
+    }
+  };
 
   const handleThemeChange = (newPref: ThemePreference) => {
     setPreference(newPref);
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+  };
+
+  const handlePaletteChange = (newPalette: ColorPalette) => {
+    setColorPalette(newPalette);
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
   };
 
@@ -81,7 +125,7 @@ export default function SettingsScreen() {
     <ThemedView
       style={[
         styles.container,
-        { paddingTop: insets.top + 20, paddingBottom: insets.bottom + 20 },
+        { paddingTop: insets.top + 20,  },
       ]}>
       {/* Header */}
       <View style={styles.header}>
@@ -136,6 +180,84 @@ export default function SettingsScreen() {
           <ThemedText style={styles.sectionHint}>
             {THEME_HINTS[preference]}
           </ThemedText>
+
+          {/* Color Palette Section */}
+          <View
+            style={[
+              styles.card,
+              { backgroundColor: themeColors.card, borderColor: themeColors.cardBorder },
+            ]}>
+            <View style={styles.settingRow}>
+              <ThemedText style={styles.settingLabel}>Color Palette</ThemedText>
+              <PalettePickerInline
+                selectedPalette={colorPalette}
+                isDark={isDark}
+                onSelect={handlePaletteChange}
+              />
+            </View>
+          </View>
+          <ThemedText style={styles.sectionHint}>
+            Choose colors for Low, Neutral, and High states
+          </ThemedText>
+        </View>
+
+        {/* Notifications Section */}
+        <View style={styles.section}>
+          <ThemedText type="subtitle" style={styles.sectionTitle}>
+            Notifications
+          </ThemedText>
+          <View
+            style={[
+              styles.card,
+              { backgroundColor: themeColors.card, borderColor: themeColors.cardBorder },
+            ]}>
+            <View style={styles.settingRow}>
+              <ThemedText style={styles.settingLabel}>Push Notifications</ThemedText>
+              <View
+                style={[
+                  styles.segmentedControl,
+                  { backgroundColor: isDark ? '#2a2d30' : '#e8e8e8' },
+                ]}>
+                <Pressable
+                  onPress={() => handleNotificationToggle(false)}
+                  style={[
+                    styles.segment,
+                    !notificationsEnabled && [
+                      styles.segmentSelected,
+                      { backgroundColor: themeColors.background },
+                    ],
+                  ]}>
+                  <ThemedText
+                    style={[
+                      styles.segmentText,
+                      !notificationsEnabled && styles.segmentTextSelected,
+                    ]}>
+                    Disable
+                  </ThemedText>
+                </Pressable>
+                <Pressable
+                  onPress={() => handleNotificationToggle(true)}
+                  style={[
+                    styles.segment,
+                    notificationsEnabled && [
+                      styles.segmentSelected,
+                      { backgroundColor: themeColors.background },
+                    ],
+                  ]}>
+                  <ThemedText
+                    style={[
+                      styles.segmentText,
+                      notificationsEnabled && styles.segmentTextSelected,
+                    ]}>
+                    Enable
+                  </ThemedText>
+                </Pressable>
+              </View>
+            </View>
+          </View>
+          <ThemedText style={styles.sectionHint}>
+            Daily reminders and year progress updates
+          </ThemedText>
         </View>
 
         {/* Data Section */}
@@ -165,7 +287,7 @@ export default function SettingsScreen() {
           </ThemedText>
         </View>
 
-        {/* Developer Section */}
+        {/* Developer Section 
         <View style={styles.section}>
           <ThemedText type="subtitle" style={styles.sectionTitle}>
             Developer
@@ -193,7 +315,7 @@ export default function SettingsScreen() {
           <ThemedText style={styles.sectionHint}>
             Shows intro slides again on next app restart
           </ThemedText>
-        </View>
+        </View>*/}
       </View>
 
       {/* Footer */}
@@ -216,7 +338,7 @@ const styles = StyleSheet.create({
   },
   sections: {
     flex: 1,
-    gap: 32,
+    gap: 24,
   },
   section: {
     gap: 8,
@@ -303,6 +425,7 @@ const styles = StyleSheet.create({
   footer: {
     alignItems: 'center',
     paddingVertical: 16,
+    marginTop: 92,
   },
   footerText: {
     fontSize: 13,

@@ -7,6 +7,8 @@
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 
+import { getDayOfYear, getDaysInYear, getCurrentYear } from '@/utils/dates';
+
 // Configure how notifications are handled when app is in foreground
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -89,25 +91,26 @@ export async function sendFirstMoodNotification(): Promise<void> {
 
 /**
  * Schedule a daily reminder notification.
- * @param hour Hour of day (0-23)
- * @param minute Minute (0-59)
+ * @param hour Hour of day (0-23), defaults to 9 (9am)
+ * @param minute Minute (0-59), defaults to 0
  */
 export async function scheduleDailyReminder(
-  hour: number,
-  minute: number
+  hour: number = 9,
+  minute: number = 0
 ): Promise<string | null> {
   try {
     const hasPermission = await areNotificationsEnabled();
     if (!hasPermission) return null;
 
-    // Cancel any existing daily reminders first
+    // Cancel only daily reminders (identified by their trigger type)
     await cancelDailyReminder();
 
     const id = await Notifications.scheduleNotificationAsync({
       content: {
-        title: 'Time to check in',
+        title: 'Come check in',
         body: 'How are you feeling today?',
         sound: true,
+        data: { type: 'daily_reminder' },
       },
       trigger: {
         type: Notifications.SchedulableTriggerInputTypes.DAILY,
@@ -123,13 +126,156 @@ export async function scheduleDailyReminder(
 }
 
 /**
- * Cancel any scheduled daily reminders.
+ * Cancel scheduled daily reminders by checking all notifications
+ * and canceling those with daily trigger type.
  */
 export async function cancelDailyReminder(): Promise<void> {
   try {
-    await Notifications.cancelAllScheduledNotificationsAsync();
+    // Get all scheduled notifications
+    const allNotifications = await Notifications.getAllScheduledNotificationsAsync();
+    
+    // Cancel only daily reminders
+    for (const notification of allNotifications) {
+      const trigger = notification.trigger as any;
+      if (trigger?.type === Notifications.SchedulableTriggerInputTypes.DAILY) {
+        await Notifications.cancelScheduledNotificationAsync(notification.identifier);
+      }
+    }
   } catch (error) {
     console.error('Failed to cancel daily reminder:', error);
+  }
+}
+
+/**
+ * Schedule year progress notifications (~12 days apart).
+ * Schedules notifications for the rest of the current year.
+ */
+export async function scheduleYearProgressNotifications(): Promise<void> {
+  try {
+    const hasPermission = await areNotificationsEnabled();
+    if (!hasPermission) return;
+
+    const today = new Date();
+    const currentYear = getCurrentYear();
+    const todayDayOfYear = getDayOfYear(today);
+    const totalDays = getDaysInYear(currentYear);
+    
+    // Calculate next notification dates (every ~12 days)
+    const INTERVAL_DAYS = 12;
+    
+    // Find the next milestone date (round up to next 12-day interval)
+    const daysFromYearStart = todayDayOfYear;
+    const nextMilestoneOffset = Math.ceil(daysFromYearStart / INTERVAL_DAYS) * INTERVAL_DAYS;
+    
+    // Schedule notifications for the rest of the year
+    const scheduledDates: Date[] = [];
+    for (let dayOffset = nextMilestoneOffset; dayOffset <= totalDays; dayOffset += INTERVAL_DAYS) {
+      const notificationDate = new Date(currentYear, 0, dayOffset);
+      // Only schedule future dates
+      if (notificationDate > today) {
+        scheduledDates.push(notificationDate);
+      }
+    }
+    
+    // Schedule each notification
+    for (const date of scheduledDates) {
+      const dayOfYear = getDayOfYear(date);
+      const percentage = Math.round((dayOfYear / totalDays) * 100);
+      
+      // Set time to 10am for year progress notifications
+      date.setHours(10, 0, 0, 0);
+      
+      await Notifications.scheduleNotificationAsync({
+        content: {
+          title: 'Year Progress',
+          body: `You're already ${percentage}% through the year!`,
+          sound: true,
+          data: { type: 'year_progress' },
+        },
+        trigger: date,
+      });
+    }
+  } catch (error) {
+    console.error('Failed to schedule year progress notifications:', error);
+  }
+}
+
+/**
+ * Cancel all year progress notifications.
+ */
+async function cancelYearProgressNotifications(): Promise<void> {
+  try {
+    const allNotifications = await Notifications.getAllScheduledNotificationsAsync();
+    
+    for (const notification of allNotifications) {
+      const data = notification.content.data as any;
+      if (data?.type === 'year_progress') {
+        await Notifications.cancelScheduledNotificationAsync(notification.identifier);
+      }
+    }
+  } catch (error) {
+    console.error('Failed to cancel year progress notifications:', error);
+  }
+}
+
+/**
+ * Cancel all scheduled notifications (both daily and year progress).
+ */
+export async function cancelAllNotifications(): Promise<void> {
+  try {
+    await Notifications.cancelAllScheduledNotificationsAsync();
+  } catch (error) {
+    console.error('Failed to cancel all notifications:', error);
+  }
+}
+
+/**
+ * Enable notifications: request permissions and schedule all notifications.
+ */
+export async function enableNotifications(): Promise<boolean> {
+  try {
+    const granted = await requestNotificationPermissions();
+    if (granted) {
+      await initializeNotificationSchedules();
+    }
+    return granted;
+  } catch (error) {
+    console.error('Failed to enable notifications:', error);
+    return false;
+  }
+}
+
+/**
+ * Disable notifications: cancel all scheduled notifications.
+ * Note: This doesn't revoke system permissions, just cancels scheduled notifications.
+ */
+export async function disableNotifications(): Promise<void> {
+  try {
+    await cancelAllNotifications();
+  } catch (error) {
+    console.error('Failed to disable notifications:', error);
+  }
+}
+
+/**
+ * Initialize all notification schedules.
+ * Call this after onboarding or when app starts.
+ */
+export async function initializeNotificationSchedules(): Promise<void> {
+  try {
+    const hasPermission = await areNotificationsEnabled();
+    if (!hasPermission) return;
+
+    // Cancel existing year progress notifications to avoid duplicates
+    await cancelYearProgressNotifications();
+
+    // Schedule daily check-in reminder (default: 9am)
+    await scheduleDailyReminder(9, 0);
+    
+    // Schedule year progress notifications
+    await scheduleYearProgressNotifications();
+  } catch (error) {
+    console.error('Failed to initialize notification schedules:', error);
   }
 }
 

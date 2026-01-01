@@ -25,6 +25,7 @@ import { MoodSelector } from '@/components/mood-selector';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { MoodColors } from '@/constants/theme';
+import { useMoodColors } from '@/contexts/theme-context';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { getTodayCheckIn, loadCheckIns, saveCheckIn } from '@/storage/check-ins';
 import { hasLoggedFirstMood, setFirstMoodLogged } from '@/storage/onboarding';
@@ -40,10 +41,11 @@ export default function HomeScreen() {
   const colorScheme = useColorScheme();
   const isDark = colorScheme === 'dark';
   const insets = useSafeAreaInsets();
+  const moodColors = useMoodColors();
 
   const [todayCheckIn, setTodayCheckIn] = useState<CheckIn | undefined>();
   const [recentDays, setRecentDays] = useState<CheckInStore>({});
-  const [washColor, setWashColor] = useState<string>(MoodColors.neutral);
+  const [washColor, setWashColor] = useState<string>(moodColors.neutral);
 
   const todayKey = getTodayKey();
   const todayDisplay = formatDateForHeader(todayKey);
@@ -94,7 +96,7 @@ export default function HomeScreen() {
 
   const triggerColorWash = (level: MoodLevel) => {
     // Set the wash color based on mood
-    const color = level === -1 ? MoodColors.low : level === 0 ? MoodColors.neutral : MoodColors.high;
+    const color = level === -1 ? moodColors.low : level === 0 ? moodColors.neutral : moodColors.high;
     setWashColor(color);
 
     // Reset to top, then sweep down through full content and off the bottom
@@ -127,8 +129,8 @@ export default function HomeScreen() {
     }
   };
 
-  // Get last 7 days for mini tracker
-  const last7Days = getLast7Days(todayKey);
+  // Get current week days for mini tracker (Sunday to Saturday)
+  const weekDays = getCurrentWeekDays(todayKey);
 
   return (
     <ThemedView
@@ -195,9 +197,10 @@ export default function HomeScreen() {
 
         {/* Mini week tracker on the right */}
         <View style={[styles.weekTracker, { gap: miniDayGap }]}>
-          {last7Days.map((dateKey) => {
+          {weekDays.map((dateKey) => {
             const checkIn = recentDays[dateKey];
-            const color = getMiniDayColor(checkIn?.level, isDark);
+            const isFuture = dateKey > todayKey;
+            const color = getMiniDayColor(checkIn?.level, isDark, isFuture, moodColors);
             return (
               <View
                 key={dateKey}
@@ -227,15 +230,21 @@ function formatDateForHeader(dateKey: string): { month: string; day: string } {
 }
 
 /**
- * Get the last 7 days including today (oldest first)
+ * Get the current week (Sunday to Saturday), resets every Sunday
  */
-function getLast7Days(todayKey: string): string[] {
+function getCurrentWeekDays(todayKey: string): string[] {
   const days: string[] = [];
   const today = parseDateKey(todayKey);
+  const dayOfWeek = today.getDay(); // 0 = Sunday, 1 = Monday, etc.
 
-  for (let i = 6; i >= 0; i--) {
-    const date = new Date(today);
-    date.setDate(today.getDate() - i);
+  // Find Sunday of current week
+  const sunday = new Date(today);
+  sunday.setDate(today.getDate() - dayOfWeek);
+
+  // Generate all 7 days of the week (Sunday to Saturday)
+  for (let i = 0; i < 7; i++) {
+    const date = new Date(sunday);
+    date.setDate(sunday.getDate() + i);
     days.push(formatDateKey(date));
   }
 
@@ -244,18 +253,34 @@ function getLast7Days(todayKey: string): string[] {
 
 /**
  * Get color for mini day indicator
+ * - Future days: gray (hasn't happened yet)
+ * - Past/today untracked: white (missed day)
+ * - Tracked: mood color
+ * 
+ * Note: This function is used within HomeScreen, so it has access to moodColors via closure.
+ * We pass moodColors as a parameter to make it explicit.
  */
-function getMiniDayColor(level: MoodLevel | undefined, isDark: boolean): string {
-  if (level === undefined) {
+function getMiniDayColor(
+  level: MoodLevel | undefined, 
+  isDark: boolean, 
+  isFuture: boolean,
+  moodColors: { low: string; neutral: string; high: string }
+): string {
+  if (isFuture) {
+    // Future days are gray (hasn't happened yet)
     return isDark ? MoodColors.emptyDark : MoodColors.empty;
+  }
+  if (level === undefined) {
+    // Past/today untracked - white (missed day)
+    return isDark ? '#ffffff' : '#1a1a1a';
   }
   switch (level) {
     case -1:
-      return MoodColors.low;
+      return moodColors.low;
     case 0:
-      return MoodColors.neutral;
+      return moodColors.neutral;
     case 1:
-      return MoodColors.high;
+      return moodColors.high;
   }
 }
 
